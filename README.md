@@ -13,7 +13,8 @@ The public form requires a verified timestamped camera sample from every device 
 - Recorded time is checked against unique allocated seconds within the certificate. Team receipts also require the signed paper manifest, independently signed contributions scoped to that manifest, unique device keys and credits, and exact aggregate totals. The device count does not identify distinct people. The verifier has no global database of other certificates.
 - Where present, all sampled face/edit and engagement-classification proofs are verified against the two fixed EZKL 23.0.5 circuits and the expected public inputs for the paper and observations. The worker executes their Solidity verification bytecode locally using EthereumJS. No blockchain, wallet, RPC, or transaction is involved.
 - The worker reruns the Bayesian smoother and compares the estimated milliseconds and coverage to the receipt. A receipt with no embedded proofs says so. Interrupted or missed samples do not count as proofs. Passive liveness is a registry attestation. Physical presence, attention, and authorship depend on the capture process and model.
-- Historical revision-chain certificates are unsupported and return an incomplete result.
+- For GitHub-witnessed consolidated-LaTeX chains, the browser recomputes the historical draw and allocation totals, checks each ancestor signature, verifies the signed GitHub witness artifacts and TLS transcript commitments, and verifies each required Noir proof. The result lists the inherited time, current time, requested model and comparison count. A positive result authenticates the provider's judgment under that protocol.
+- The camera requirement applies to each contributing edition. A chain can pass continuity verification while receiving a separate camera-audit warning. Personal or designated notary chains and older abstract-judge chains require the desktop verifier.
 
 ## Trust anchor
 
@@ -46,3 +47,11 @@ solc --optimize --bin-runtime /tmp/camera.sol -o /tmp/camera-runtime
 ```
 
 New 0.7.10 camera windows use an embedded RISC Zero composite receipt. The worker verifies it with the shipped WebAssembly module and fixed guest image ID, and compares its 32-byte journal with the timed, signed window commitment. A positive proof covers the YuNet detection rule on each of three private output maps. Image-to-map inference, camera origin and liveness rely on the recording installation.
+
+## Browser continuity verification
+
+Continuity tools load on demand in the worker. The site contains the policy, notary workflow revision, public Sigstore root, and verification software. The reader reconstructs the Noir circuit from the public request policy and response template, compiles it with Noir 1.0.0, derives its key with Barretenberg 6.0.0, and verifies four public SHA-256 digests. Two bind the source commitments and two bind the signed TLS transcripts. The browser independently verifies each GitHub artifact digest, Fulcio identity, workflow revision, hosted-runner claim, invocation, transparency log and time evidence. It checks the signed session using the public key from the attested ready artifact.
+
+The common CRS chunks ship with the site. Circuits above 2²⁰ points fetch larger public ranges from Aztec and verify their pinned SHA-256 digests before use. This fetch discloses a size range. The paper, certificate, and evaluation evidence stay in the browser. Very large circuits may exceed the device's WebAssembly memory.
+
+The compiled assets are ready to serve. To reproduce them, run `npm ci` in `build` and `build/browser-packages`. Run `build/continuity_runtime.py` with the Aztec v6.0.0 single-threaded WASM release tarball and its public g2.dat, then `build/continuity_crs.py` with the official compressed BN254 G1 CRS. Run `build/witness/build.py` with Go 1.27.4 on PATH. In the extension source tree, `build/continuity_policy.py` exports the original Python desktop policy into `continuity/policy.py`. The static repository includes that generated policy. No private witness material is needed for these builds.

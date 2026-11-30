@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@msgpack/msgpack": "3.1.2",
+    "@noir-lang/noir_wasm": "1.0.0",
+    "pyodide": "0.27.7"
+  },
+  "private": true,
+  "name": "paper-presence-continuity-browser"
+}

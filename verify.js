@@ -18,7 +18,7 @@ export function canonical(v) {
 function hex(bytes) { return Array.from(bytes,b => b.toString(16).padStart(2,"0")).join(""); }
 async function sha(bytes) { return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))); }
 const hashObject = value => sha(text.encode(canonical(value)));
-async function signature(publicKey, sig, body) {
+export async function signature(publicKey, sig, body) {
   check(typeof publicKey === "string" && digestPattern.test(publicKey) && typeof sig === "string" && /^[0-9a-f]{128}$/.test(sig), "Invalid Ed25519 key or signature format.");
   const bytes = value => Uint8Array.from(value.match(/../g),v => parseInt(v,16));
   let key;
@@ -150,7 +150,41 @@ export async function verify(pdf,cert,trust,progress,histories=[]) {
   check(typeof trust?.registry_id === "string" && trust.registry_id === p.registry_id,"The certificate names a different registry. Supply an independently trusted key for its issuer under Registry key.");
   await signature(trust.public_key,cert.signature,p);
   const edition = await matchPDF(pdf,cert,trust);
-  check(!p.history?.length && !p.abstract_proofs?.length,"This verifier does not support historical revision-chain certificates.");
+  const allSeconds = new Set(), allocations = new Set(), cameraSlots = new Map();
+  let current = cert, latest, total = 0, revisions = 0, audited = true;
+  const links = [];
+  while (current) {
+    const body = current.payload;
+    check(body.registry_id === trust.registry_id && body.kind === p.kind && body.proof_type === p.proof_type &&
+      body.zero_knowledge === false && !allocations.has(body.allocation_id), "Invalid or repeated allocation in revision history.");
+    allocations.add(body.allocation_id);
+    if (current !== cert) await signature(trust.public_key,current.signature,body);
+    check(!body.abstract_proofs?.length,"This reader does not support legacy abstract-judge proofs.");
+    const chain = body.continuity;
+    check(!("continuity" in body) || (chain && typeof chain === "object" && !Array.isArray(chain)), "Malformed continuity evidence.");
+    check(!body.history?.length || chain, "Missing continuity evidence for the claimed history.");
+    let allocation = body;
+    if (chain) {
+      progress("Checking signed revision history…");
+      const {verifyLink} = await import("./continuity/check.js");
+      links.push(await verifyLink(body,trust,signature,progress));
+      if (chain.base_certificate) {
+        allocation = chain.base_certificate.payload;
+        if (current === cert) check(integer(chain.original_length) && chain.original_length > 0 &&
+          chain.original_length <= pdf.length && await sha(pdf.subarray(0,chain.original_length)) === allocation.pdf_sha256,
+          "Linked PDF differs from its certified original.");
+      }
+    }
+    const verified = await verifyAllocation(allocation,trust,progress,current===cert ? histories : [],cameraSlots,allSeconds);
+    latest ??= verified;
+    audited &&= verified.cameraRequirementMet;
+    revisions++;
+    total += verified.recorded;
+    current = chain?.parent;
+  }
+  return {...latest,edition,hash:p.pdf_sha256,cameraRequirementMet:audited,history:{revisions,total,links}};
+}
+async function verifyAllocation(p,trust,progress,histories,cameraSlots,allSeconds) {
   if (p.visible_abstract) check(p.visible_abstract.policy === "poppler-cropbox-2000-tesseract-eng-page1-v1","Unknown visible abstract policy.");
   const seen = new Set();
   markers(p,seen);
@@ -159,7 +193,7 @@ export async function verify(pdf,cert,trust,progress,histories=[]) {
   const counts = {activity:0,engagement:0,camera:0};
   if (p.camera_audit !== undefined) {
     const {verifyCamera} = await import("./camera.js");
-    const known = new Map();
+    const known = cameraSlots;
     counts.cameraPolicy = p.camera_audit.policy;
     counts.camera = await verifyCamera(p.camera_audit,p.work_id,trust.public_key,signature,known,p.credited_seconds);
     for (const other of histories) {
@@ -203,5 +237,9 @@ export async function verify(pdf,cert,trust,progress,histories=[]) {
   // Only the issuing registry has a camera report in the current certificate format.
   const auditedDevices = Number(p.credited_seconds > 0 && counts.camera > 0);
   const cameraRequirementMet = auditedDevices > 0 && auditedDevices === devices;
-  return {edition,recorded:seen.size,modeled,active,devices,auditedDevices,cameraRequirementMet,counts,hash:p.pdf_sha256,registry:p.registry_id,team:Boolean(p.team)};
+  for (const marker of seen) {
+    check(!allSeconds.has(marker),"A credited second appears in multiple editions.");
+    allSeconds.add(marker);
+  }
+  return {recorded:seen.size,modeled,active,devices,auditedDevices,cameraRequirementMet,counts,hash:p.pdf_sha256,registry:p.registry_id,team:Boolean(p.team)};
 }

@@ -1,4 +1,4 @@
-import {defaultTrust} from "./verify.js";
+import {defaultTrust} from "./verify.js?v=continuity-1";
 
 const form = document.querySelector("#verify");
 const result = document.querySelector("#result");
@@ -96,14 +96,15 @@ function duration(ms) {
   return [h ? h+" h" : "",m ? m+" min" : "",(s%60 || !h && !m) ? Number((s%60).toFixed(3))+" s" : ""].filter(Boolean).join(" ");
 }
 function show(r,custom,trust,requireCamera) {
+  const chained = Boolean(r.history?.links.length);
   if (requireCamera && !r.cameraRequirementMet) {
-    status("Camera audit requirement unmet",true);
+    status(chained ? "Continuity verified · Camera audit requirement unmet" : "Camera audit requirement unmet",true);
   } else {
-    status(r.cameraRequirementMet ? "PDF, certificate and sampled camera audit verified" : "PDF and registry signature verified");
+    status(chained ? (r.cameraRequirementMet ? "PDF, revision history and camera audits verified" : "PDF and revision history verified") : (r.cameraRequirementMet ? "PDF, certificate and sampled camera audit verified" : "PDF and registry signature verified"));
   }
   explain(r.edition+" matched. The allocation signature is valid under "+(custom ? "the registry key you supplied." : "the verifier’s published registry key."));
   if (requireCamera && !r.cameraRequirementMet) {
-    explain(r.team ? "Each device contributing time needs its own verified camera sample. This certificate format supports camera samples from the issuing device only." :
+    explain(r.history?.links.length ? "Continuity verified. At least one contributing device has no verified timestamped camera sample in an edition where it claimed time." : r.team ? "Each device contributing time needs its own verified camera sample. This certificate format supports camera samples from the issuing device only." :
       "This certificate contains no verified timestamped camera windows. For a new edition, enable Paper Presence: Timestamp Camera Audit in VS Code before starting the recording.");
   }
   const dl = document.createElement("dl");
@@ -111,12 +112,17 @@ function show(r,custom,trust,requireCamera) {
     const dt=document.createElement("dt"),dd=document.createElement("dd");
     dt.textContent=label; dd.textContent=value; if (mono) dd.className="digest"; dl.append(dt,dd);
   }
-  row("Registry-attested presence",duration(r.recorded*1000)+(r.team ? " across contributing devices" : ""));
-  row("Timestamped camera windows verified",String(r.counts.camera));
+  if(r.history?.links.length) {
+    row("Certified revision history",r.history.revisions+" editions · "+duration(r.history.total*1000)+" total");
+    row("Inherited recorded time",duration((r.history.total-r.recorded)*1000));
+    row("Continuity verified",r.history.links.map((link,i)=>'Edition '+(r.history.revisions-i)+' · '+link.model+' · '+link.comparisons+' GitHub-witnessed comparison'+(link.comparisons===1?'':'s')).join('; '));
+  }
+  row(r.history?.links.length ? "Current edition recorded time" : "Registry-attested presence",duration(r.recorded*1000)+(r.team ? " across contributing devices" : ""));
+  row(chained ? "Current edition timestamped windows" : "Timestamped camera windows verified",String(r.counts.camera));
   row("Contributing devices with verified samples",r.auditedDevices+" of "+r.devices);
   row("Estimated engagement",r.active === null ? "No modeled time in this certificate" : duration(r.active)+" across "+duration(r.modeled*1000)+" of modeled presence");
   if (r.counts.camera) row("What the sample proves",r.counts.cameraPolicy==="camera-minute-3-yunet-output-maps-v1" ? "At least one qualifying face in each of three committed YuNet output maps per window. Image-to-map inference and liveness rely on the recorder." : "The private-pixel classifier ran on the three frames in each disclosed window.");
-  row("Zero-knowledge proofs",r.counts.activity+r.counts.engagement || r.counts.camera ? r.counts.activity+" activity and "+r.counts.engagement+" engagement proofs verified"+(r.counts.camera ? ", "+r.counts.camera+" camera proofs verified" : "") : "No embedded proofs in this allocation");
+  row(chained ? "Current edition activity and engagement proofs" : "Zero-knowledge proofs",r.counts.activity+r.counts.engagement || r.counts.camera ? r.counts.activity+" activity and "+r.counts.engagement+" engagement proofs verified"+(r.counts.camera ? ", "+r.counts.camera+" camera proofs verified" : "") : "No embedded proofs in this allocation");
   row("Certified PDF SHA-256",r.hash,true);
   row("Registry ID",r.registry,true);
   row("Registry public key",trust.public_key,true);
@@ -147,7 +153,7 @@ form.addEventListener("submit",async event => {
     const [pdf,certificate] = await Promise.all([read("pdf",controller.signal),read("certificate",controller.signal)]);
     if (current !== generation) return;
     status("Checking signature and PDF…");
-    worker = new Worker(new URL("./worker.js",import.meta.url),{type:"module"});
+    worker = new Worker(new URL("./worker.js?v=continuity-1",import.meta.url));
     worker.onmessage = ({data}) => {
       if (current !== generation) return;
       if (data.progress) status(data.progress);

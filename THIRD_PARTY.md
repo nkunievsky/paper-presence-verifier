@@ -3719,3 +3719,5 @@ PERFORMANCE OF THIS SOFTWARE.
 The camera verification bytecode was generated from Aztec Barretenberg 6.0.0 under the Apache License 2.0.
 
 The camera output-map verifier uses RISC Zero zkVM 3.1.0 under Apache-2.0 and the dependencies pinned in camera_maps/verifier/Cargo.lock in the extension source. [RISC Zero license](https://github.com/risc0/risc0/blob/v3.1.0/LICENSE)
+
+The continuity verifier includes Noir 1.0.0, Barretenberg 6.0.0, Pyodide 0.27.7, MessagePack for JavaScript, and a Go build of sigstore-go. The corresponding upstream notices are distributed in [continuity/licenses](continuity/licenses). The build directories pin the dependency versions.
