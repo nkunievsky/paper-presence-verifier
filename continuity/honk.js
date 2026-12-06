@@ -83,3 +83,23 @@ export async function checkHonk(source,proof,hashes,progress) {
   progress('Verifying the continuity proof…');
   if(call('CircuitVerify',{verification_key:key,public_inputs:inputs,proof:fields,settings}).verified!==true) throw Error('Continuity proof failed verification.');
 }
+
+// The verification key shipped with this reader fixes the complete SWELL circuit.
+export async function checkSwellProof(proof, values) {
+  const url=new URL('../circuits/swell.key',import.meta.url);
+  const key=await bytes(url);
+  const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',key)),b=>b.toString(16).padStart(2,'0')).join('');
+  if (fingerprint!=='f2d9cac4f712c14344d28cd944278100962ee82daabbc36a0fad3f5579d16354') throw Error('Invalid SWELL verification key');
+  const call=await (engine??=initialize());
+  await loadCRS(call,131072);
+  const raw=binary(proof);
+  if (!raw.length || raw.length>65536 || raw.length%32) throw Error('Invalid SWELL proof length');
+  const inputs=values.map(v=>{
+    const field=new Uint8Array(32);
+    new DataView(field.buffer).setBigUint64(24,BigInt(v),false);
+    return field;
+  });
+  const fields=Array.from({length:raw.length/32},(_,i)=>raw.subarray(i*32,(i+1)*32));
+  if(call('CircuitVerify',{verification_key:key,public_inputs:inputs,proof:fields,settings}).verified!==true)
+    throw Error('SWELL activity proof failed verification.');
+}

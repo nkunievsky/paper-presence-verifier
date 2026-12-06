@@ -102,6 +102,36 @@ function estimate(runs, evidence) {
   const ms = sum*1000, floor = Math.floor(ms);
   return ms-floor === 0.5 ? floor+(floor%2) : Math.round(ms);
 }
+const swellModel="swell-joint-pln-30s-5pct-editor-proxy-v1";
+async function swellEvidence(body,e,submit) {
+  const modes=[];
+  let end=0, starts=0;
+  for (const [pos,n,hard] of e.runs) {
+    check(integer(pos) && integer(n) && n>0 && typeof hard==="boolean" && pos>=end &&
+      pos+30*n<=body.credited_seconds,"Invalid SWELL coverage.");
+    end=pos+30*n;
+    modes.push(hard?1:2);
+    if (hard) starts++;
+    for(let i=1;i<n;i++) modes.push(0);
+  }
+  const ms=e.estimated_active_ms;
+  check(e.modeled_seconds===30*modes.length && e.session_starts===starts &&
+    (modes.length ? integer(ms) && ms<=30000*modes.length : ms===null) &&
+    e.proofs.length===Math.ceil(modes.length/16),"Invalid SWELL estimate or incomplete proofs.");
+  const scope=[swellModel,body.registry_id,body.work_id,body.allocation_id,body.pdf_sha256,
+    await hashObject(body.nullifiers),e.runs,ms];
+  for(let j=0;j<e.proofs.length;j++) {
+    const p=e.proofs[j],i=16*j,stop=Math.min(i+16,modes.length);
+    check(!j || p.left===e.proofs[j-1].right,"Disconnected SWELL proof chunks.");
+    const hashes=[await hashObject([...scope,i]),p.commitment,p.left,p.right];
+    check(hashes.every(h=>typeof h==="string" && digestPattern.test(h)),"Invalid SWELL commitment.");
+    const block=modes.slice(i,stop);
+    while(block.length<16) block.push(3);
+    await submit("swell",p.proof,[...hashes.flatMap(h=>h.match(/../g).map(b=>parseInt(b,16))),
+      ...block,Number(modes[stop]===0),Number(i===0),Number(stop===modes.length),stop===modes.length?ms:0]);
+  }
+  return {modeled:e.modeled_seconds,active:ms};
+}
 async function evidence(body, submit) {
   const activity = body.sampled_activity;
   if (activity !== undefined) {
@@ -118,6 +148,7 @@ async function evidence(body, submit) {
   }
   const e = body.engagement;
   if (e === undefined) return {modeled:0,active:null};
+  if (e.model===swellModel) return swellEvidence(body,e,submit);
   check(e.model === model && e.calibration === policy.calibration && Array.isArray(e.runs) && Array.isArray(e.classes) &&
     Array.isArray(e.positions) && Array.isArray(e.proofs) && e.positions.length === e.classes.length &&
     e.proofs.length === Math.ceil(e.classes.length/32),"Unrecognized or incomplete engagement model.");
@@ -203,6 +234,11 @@ async function verifyAllocation(p,trust,progress,histories,cameraSlots,allSecond
     }
   }
   async function submit(kind,proof,expected) {
+    if (kind==="swell") {
+      progress("Checking private SWELL activity proof…");
+      const {checkSwellProof}=await import("./continuity/honk.js");
+      await checkSwellProof(proof,expected); counts.engagement++; return;
+    }
     progress("Checking "+kind+" proof "+(counts[kind]+1)+"…");
     const {checkProof} = await import("./engine.bundle.js");
     await checkProof(kind,proof,expected);
