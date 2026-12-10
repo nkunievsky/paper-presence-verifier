@@ -1,6 +1,6 @@
 # Paper Presence verifier
 
-The [0.7.30 technical paper](reports/paper-presence-0.7.30.pdf) traces each reported quantity to its evidence and trust assumptions. The [LaTeX source](reports/paper-presence-0.7.30.tex) and [installable VS Code release](https://github.com/nkunievsky/paper-presence-verifier/releases/tag/v0.7.30) accompany it.
+[Download the installable VS Code release](https://github.com/nkunievsky/paper-presence-verifier/releases/tag/v0.7.30).
 
 
 [Open the public verifier](https://nkunievsky.github.io/paper-presence-verifier/).
