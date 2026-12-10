@@ -86,14 +86,29 @@ export async function checkHonk(source,proof,hashes,progress) {
 
 // The verification key shipped with this reader fixes the complete SWELL circuit.
 export async function checkSwellProof(proof, values) {
-  const url=new URL('../circuits/swell.key',import.meta.url);
+  return checkFixedProof(proof,values,'swell','f2d9cac4f712c14344d28cd944278100962ee82daabbc36a0fad3f5579d16354');
+}
+export async function checkSampledSecondProof(proof,values) {
+  return checkFixedProof(proof,Array.from(values),'sampled-second','9c5c5d645e1faaabf1ea4f7634a6260fc01fbc5347d2650a1c86c40d3f69e62b');
+}
+export async function checkReceiptProof(proof,values) {
+  return checkFixedProof(proof,values,'receipt-time','9a2746d79468c17141eae81c1fdd4166a764de5fc4503bdb2a55f3d789568510');
+}
+export async function checkReceiptBatchProof(proof,values) {
+  return checkFixedProof(proof,values,'receipt-batch','3d6ca16ddd274d3b5b6f86a4f1d474c2540c5397cb55bfdd2f3495027be65d27');
+}
+export async function checkScopedProof(proof,values) {
+  return checkFixedProof(proof,values,'scoped','2be35b5e7af90f06dc1369c6b9e078b965d4babae8488c0a64e7e8a618c5ff38');
+}
+async function checkFixedProof(proof,values,name,expected) {
+  const url=new URL('../circuits/'+name+'.key',import.meta.url);
   const key=await bytes(url);
   const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',key)),b=>b.toString(16).padStart(2,'0')).join('');
-  if (fingerprint!=='f2d9cac4f712c14344d28cd944278100962ee82daabbc36a0fad3f5579d16354') throw Error('Invalid SWELL verification key');
+  if (fingerprint!==expected) throw Error('Invalid installed proof verification key');
   const call=await (engine??=initialize());
   await loadCRS(call,131072);
   const raw=binary(proof);
-  if (!raw.length || raw.length>65536 || raw.length%32) throw Error('Invalid SWELL proof length');
+  if (!raw.length || raw.length>65536 || raw.length%32) throw Error('Invalid proof length');
   const inputs=values.map(v=>{
     const field=new Uint8Array(32);
     new DataView(field.buffer).setBigUint64(24,BigInt(v),false);
@@ -101,5 +116,5 @@ export async function checkSwellProof(proof, values) {
   });
   const fields=Array.from({length:raw.length/32},(_,i)=>raw.subarray(i*32,(i+1)*32));
   if(call('CircuitVerify',{verification_key:key,public_inputs:inputs,proof:fields,settings}).verified!==true)
-    throw Error('SWELL activity proof failed verification.');
+    throw Error('Private computation proof failed verification.');
 }

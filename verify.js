@@ -1,3 +1,4 @@
+import {isPrivateTime,sampledTimePolicy} from './private-time.mjs';
 import { singleFacePad, padPolicy, policy, model } from "./policies.js";
 
 export const defaultTrust = {
@@ -119,7 +120,7 @@ async function swellEvidence(body,e,submit) {
     (modes.length ? integer(ms) && ms<=30000*modes.length : ms===null) &&
     e.proofs.length===Math.ceil(modes.length/16),"Invalid SWELL estimate or incomplete proofs.");
   const scope=[swellModel,body.registry_id,body.work_id,body.allocation_id,body.pdf_sha256,
-    await hashObject(body.nullifiers),e.runs,ms];
+    isPrivateTime(body.scoped_time?.policy) ? body.scoped_time.order_commitment : await hashObject(body.nullifiers),e.runs,ms];
   for(let j=0;j<e.proofs.length;j++) {
     const p=e.proofs[j],i=16*j,stop=Math.min(i+16,modes.length);
     check(!j || p.left===e.proofs[j-1].right,"Disconnected SWELL proof chunks.");
@@ -167,7 +168,8 @@ async function evidence(body, submit) {
   }
   const active = covered ? estimate(e.runs,observed) : null;
   check(e.modeled_seconds === covered && e.estimated_active_ms === active,"The reported engagement time differs from the recomputed estimate.");
-  const scope = [model,body.registry_id,body.work_id,body.allocation_id,body.pdf_sha256,await hashObject(body.nullifiers),e.runs,e.positions];
+  const scope = [model,body.registry_id,body.work_id,body.allocation_id,body.pdf_sha256,
+    isPrivateTime(body.scoped_time?.policy) ? body.scoped_time.order_commitment : await hashObject(body.nullifiers),e.runs,e.positions];
   for (const [i,item] of e.proofs.entries()) {
     const chunk = e.classes.slice(i*32,(i+1)*32);
     while (chunk.length < 32) chunk.push(policy.classes[0]);
@@ -175,7 +177,7 @@ async function evidence(body, submit) {
   }
   return {modeled:covered,active};
 }
-export async function verify(pdf,cert,trust,progress,histories=[]) {
+export async function verify(pdf,cert,trust,progress,histories=[],audit=null) {
   const p = cert?.payload;
   check(p?.kind === "attendance-allocation-v1" && p.proof_type === "ed25519-registry-receipt" && p.zero_knowledge === false,"Unsupported certificate format. Choose a Paper Presence allocation certificate.");
   check(typeof trust?.registry_id === "string" && trust.registry_id === p.registry_id,"The certificate names a different registry. Supply an independently trusted key for its issuer under Registry key.");
@@ -183,7 +185,8 @@ export async function verify(pdf,cert,trust,progress,histories=[]) {
   const edition = await matchPDF(pdf,cert,trust);
   const allSeconds = new Set(), allocations = new Set(), cameraSlots = new Map();
   let current = cert, latest, total = 0, revisions = 0, audited = true;
-  const links = [];
+  const links = [], credentials = new Map();
+  let scopedSeconds = 0, privateSeconds = 0;
   while (current) {
     const body = current.payload;
     check(body.registry_id === trust.registry_id && body.kind === p.kind && body.proof_type === p.proof_type &&
@@ -206,19 +209,46 @@ export async function verify(pdf,cert,trust,progress,histories=[]) {
           "Linked PDF differs from its certified original.");
       }
     }
-    const verified = await verifyAllocation(allocation,trust,progress,current===cert ? histories : [],cameraSlots,allSeconds);
+    const verified = await verifyAllocation(allocation,trust,progress,current===cert ? histories : [],cameraSlots,allSeconds,credentials);
+    if (audit) {
+      const original=chain?.base_certificate??current;
+      const allocationHash=await hashObject([trust.public_key,original.payload]);
+      const parts=[allocation,...(allocation.team?.contributions??[]).map(env=>env.body)];
+      for (const part of parts) {
+        const issuer=part===allocation?trust.public_key:part.issuer.public_key;
+        const id=part.scoped_time?.credential;
+        if (audit.strict && part.credited_seconds && (!id || trust.scoped_credentials?.[issuer]!==id))
+          throw Error("Every contributing credential needs an independently pinned scoped-time proof.");
+        if (id && audit.credentials.has(issuer) && audit.credentials.get(issuer)!==id)
+          throw Error("Recording credential changed under the same signing key.");
+        if (id) audit.credentials.set(issuer,id);
+        for(const marker of part.nullifiers) {
+          const previous=audit.owners.get(marker);
+          if(previous && previous!==allocationHash)
+            throw Error("Double allocation. Marker "+marker+" is in distinct signed allocations "+previous+" and "+allocationHash+".");
+          audit.owners.set(marker,allocationHash);
+        }
+      }
+    }
+    for (const part of [allocation,...(allocation.team?.contributions ?? []).map(e => e.body)]) {
+      if (isPrivateTime(part.scoped_time?.policy)) privateSeconds += part.credited_seconds;
+    }
+    scopedSeconds += verified.scoped;
     latest ??= verified;
     audited &&= verified.cameraRequirementMet;
     revisions++;
     total += verified.recorded;
     current = chain?.parent;
   }
-  return {...latest,edition,hash:p.pdf_sha256,cameraRequirementMet:audited,history:{revisions,total,links}};
+  return {...latest,scopedSeconds,privateSeconds,edition,hash:p.pdf_sha256,cameraRequirementMet:audited,history:{revisions,total,links}};
 }
-async function verifyAllocation(p,trust,progress,histories,cameraSlots,allSeconds) {
+async function verifyAllocation(p,trust,progress,histories,cameraSlots,allSeconds,credentials) {
   if (p.visible_abstract) check(p.visible_abstract.policy === "poppler-cropbox-2000-tesseract-eng-page1-v1","Unknown visible abstract policy.");
   const seen = new Set();
   markers(p,seen);
+  const {checkScopedTime} = await import("./scoped-time.js");
+  const sampledTime = p.scoped_time?.policy===sampledTimePolicy ? p.scoped_time.audit.openings.length : null;
+  let scoped = await checkScopedTime(p,trust.public_key,trust.scoped_credentials,credentials);
   check(seen.size || p.team,"The certificate has no time allocation.");
   check(!histories.length || p.camera_audit,"No primary camera history to compare.");
   const counts = {activity:0,engagement:0,camera:0};
@@ -249,7 +279,7 @@ async function verifyAllocation(p,trust,progress,histories,cameraSlots,allSecond
   let devices = Number(seen.size > 0);
   if (p.team) {
     const t = p.team, m = t.paper.body;
-    check(m.kind === "shared-paper-v1" && m.id === p.work_id && same(m.issuer,trust) && typeof m.title === "string" &&
+    check(m.kind === "shared-paper-v1" && m.id === p.work_id && same(m.issuer,{registry_id:trust.registry_id,public_key:trust.public_key}) && typeof m.title === "string" &&
       m.title.length > 0 && m.title.length <= 160 && typeof m.entry === "string" && !m.entry.startsWith("/") && !m.entry.includes("\\") &&
       !m.entry.split("/").includes("..") && /\.(tex|md|txt)$/i.test(m.entry),"The signed team manifest does not match this paper.");
     await signature(trust.public_key,t.paper.signature,m);
@@ -262,7 +292,7 @@ async function verifyAllocation(p,trust,progress,histories,cameraSlots,allSecond
         !registries.has(issuer.registry_id) && b.engagement && b.sampled_activity,"Invalid or repeated team contribution.");
       await signature(issuer.public_key,env.signature,b);
       keys.add(issuer.public_key); registries.add(issuer.registry_id);
-      markers(b,seen); liveness(b,false);
+      markers(b,seen); scoped += await checkScopedTime(b,issuer.public_key,trust.scoped_credentials,credentials); liveness(b,false);
       const e = await evidence({...b,registry_id:issuer.registry_id,allocation_id:"team-contribution-v1",pdf_sha256:b.paper},submit);
       modeled += e.modeled;
       active = modeled ? (active ?? 0)+(e.active ?? 0) : null;
@@ -277,5 +307,5 @@ async function verifyAllocation(p,trust,progress,histories,cameraSlots,allSecond
     check(!allSeconds.has(marker),"A credited second appears in multiple editions.");
     allSeconds.add(marker);
   }
-  return {recorded:seen.size,modeled,active,devices,auditedDevices,cameraRequirementMet,counts,hash:p.pdf_sha256,registry:p.registry_id,team:Boolean(p.team)};
+  return {sampledTime,scoped,recorded:seen.size,modeled,active,devices,auditedDevices,cameraRequirementMet,counts,hash:p.pdf_sha256,registry:p.registry_id,team:Boolean(p.team)};
 }

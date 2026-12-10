@@ -8,7 +8,7 @@
 <title>Verify a paper · Paper Presence</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="app.js?v=continuity-1"></script>
+<script type="module" src="app.js?v=sampled-time-v3"></script>
 </head>
 <body>
 <header><a class="brand" href="./"><span class="mark" aria-hidden="true">P</span>Paper Presence</a><a href="https://github.com/nkunievsky/paper-presence-verifier">Source code ↗</a></header>
@@ -17,6 +17,12 @@
 <form id="verify"><div class="inputs" id="inputs"></div>
 <label class="audit-option"><input type="checkbox" id="require-camera" checked> Require a verified timestamped camera sample for every device claiming time</label>
 <details id="issuer"><summary>Registry key</summary><p>The default key belongs to the registry used by this project. For another registry, choose its public key file from a source you trust independently of the certificate.</p><input type="file" id="key" aria-label="Independent registry public key" accept=".json,application/json"><button type="button" id="reset-key" hidden>Use default key</button></details>
+<details><summary>Compare time allocations</summary>
+<label>Second paper PDF <input type="file" id="second-pdf" accept=".pdf,application/pdf"></label>
+<label>Second certificate from the same registry <input type="file" id="second-cert" accept=".json,application/json"></label>
+<label><input type="checkbox" id="require-scoped"> Require a pinned recording credential for every allocation, including inherited time</label>
+<label><input type="checkbox" id="require-exhaustive"> Require directly checked timestamp evidence for every credited second</label>
+<p>For this requirement, select the independently obtained recording-credential.json under Registry key. Include pins for contributing devices in a team paper.</p></details>
 <details><summary>Compare camera histories</summary><label>Additional certificates from the same recording credential <input type="file" id="camera-history" multiple accept=".json,application/json"></label></details>
 <div class="actions"><button class="primary" type="submit">Verify paper <span aria-hidden="true">→</span></button><span>Files are checked in your browser.</span></div></form>
 <section id="result" hidden aria-live="polite" aria-atomic="true" tabindex="-1"></section>

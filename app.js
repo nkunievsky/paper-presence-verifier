@@ -1,4 +1,4 @@
-import {defaultTrust} from "./verify.js?v=continuity-1";
+import {defaultTrust} from "./verify.js?v=sampled-time-v3";
 
 const form = document.querySelector("#verify");
 const result = document.querySelector("#result");
@@ -39,6 +39,12 @@ function createSource(id,label,accept) {
 createSource("pdf","Paper PDF",".pdf,application/pdf");
 createSource("certificate","Certificate",".json,application/json");
 form.addEventListener("input",clear);
+for(const id of ["second-pdf","second-cert"]) {
+  document.getElementById(id).addEventListener("change",()=>{
+    if(document.querySelector("#second-pdf").files.length && document.querySelector("#second-cert").files.length)
+      document.querySelector("#require-scoped").checked=true;
+  });
+}
 keyInput.onchange = () => {document.querySelector("#reset-key").hidden = !keyInput.files.length; clear();};
 document.querySelector("#reset-key").onclick = () => {keyInput.value=""; keyInput.onchange();};
 
@@ -112,6 +118,14 @@ function show(r,custom,trust,requireCamera) {
     const dt=document.createElement("dt"),dd=document.createElement("dd");
     dt.textContent=label; dd.textContent=value; if (mono) dd.className="digest"; dl.append(dt,dd);
   }
+  if(r.compared) {
+    row("Compared allocations",r.compared.strict ? "No overlapping markers in distinct signed allocations across the two pinned histories." :
+      "No repeated disclosed markers. The comparison allowed legacy or unpinned recording credentials.");
+    row("Second history, seconds with directly checked timestamps",r.compared.scoped+" of "+r.compared.total);
+  }
+  row("Seconds with private recording minutes",r.privateSeconds+" of "+r.history.total+(r.privateSeconds && r.privateSeconds<r.history.total ? " (mixed evidence across editions or contributors)" : ""));
+  row("Seconds with directly checked timestamp evidence in history",r.scopedSeconds+" of "+r.history.total);
+  if(r.sampledTime!=null) row("Current edition time audit","Puzzle verified · "+r.sampledTime+" newly credited seconds sampled");
   if(r.history?.links.length) {
     row("Certified revision history",r.history.revisions+" editions · "+duration(r.history.total*1000)+" total");
     row("Inherited recorded time",duration((r.history.total-r.recorded)*1000));
@@ -122,7 +136,13 @@ function show(r,custom,trust,requireCamera) {
   row("Contributing devices with verified samples",r.auditedDevices+" of "+r.devices);
   row("Estimated engagement",r.active === null ? "No modeled time in this certificate" : duration(r.active)+" across "+duration(r.modeled*1000)+" of modeled presence");
   if (r.counts.camera) row("What the sample proves",r.counts.cameraPolicy==="camera-minute-3-yunet-output-maps-v1" ? "At least one qualifying face in each of three committed YuNet output maps per window. Image-to-map inference and liveness rely on the recorder." : "The private-pixel classifier ran on the three frames in each disclosed window.");
-  row(chained ? "Current edition activity and engagement proofs" : "Zero-knowledge proofs",r.counts.activity+r.counts.engagement || r.counts.camera ? r.counts.activity+" activity and "+r.counts.engagement+" engagement proofs verified"+(r.counts.camera ? ", "+r.counts.camera+" camera proofs verified" : "") : "No embedded proofs in this allocation");
+  const proofs = [];
+  if (r.scoped) proofs.push("Timestamp and marker proofs covering "+r.scoped+" seconds");
+  if (r.counts.activity) proofs.push(r.counts.activity+" activity proof"+(r.counts.activity===1?"":"s"));
+  if (r.counts.engagement) proofs.push(r.counts.engagement+" engagement proof"+(r.counts.engagement===1?"":"s"));
+  if (r.counts.camera) proofs.push(r.counts.camera+" camera proof"+(r.counts.camera===1?"":"s"));
+  row(chained ? "Current edition zero-knowledge proofs" : "Zero-knowledge proofs",
+      proofs.length ? proofs.join(" · ") : "No embedded proofs in this allocation");
   row("Certified PDF SHA-256",r.hash,true);
   row("Registry ID",r.registry,true);
   row("Registry public key",trust.public_key,true);
@@ -147,13 +167,13 @@ form.addEventListener("submit",async event => {
       try {
         const key = JSON.parse(await custom.text());
         if (typeof key.registry_id !== "string" || typeof key.public_key !== "string" || !/^[a-f0-9]{64}$/.test(key.public_key)) throw Error();
-        trust = {registry_id:key.registry_id,public_key:key.public_key};
+        trust = {registry_id:key.registry_id,public_key:key.public_key,scoped_credentials:key.scoped_credentials};
       } catch { throw Error("The registry key must contain a registry_id and a 32-byte hexadecimal public_key."); }
     }
     const [pdf,certificate] = await Promise.all([read("pdf",controller.signal),read("certificate",controller.signal)]);
     if (current !== generation) return;
     status("Checking signature and PDF…");
-    worker = new Worker(new URL("./worker.js?v=continuity-1",import.meta.url));
+    worker = new Worker(new URL("./worker.js?v=sampled-time-v3",import.meta.url));
     worker.onmessage = ({data}) => {
       if (current !== generation) return;
       if (data.progress) status(data.progress);
@@ -165,6 +185,12 @@ form.addEventListener("submit",async event => {
     if (files.reduce((n,f)=>n+f.size,0)>64*1024*1024) throw Error("Additional certificates exceed 64 MiB.");
     const histories = await Promise.all(files.map(f=>f.arrayBuffer()));
     if (current !== generation) return;
-    worker.postMessage({pdf,certificate,trust,histories},[pdf,certificate,...histories]);
+    const pair = [document.querySelector("#second-pdf").files[0],document.querySelector("#second-cert").files[0]];
+    if (pair.some(Boolean) && !pair.every(Boolean)) throw Error("Choose both files for the second paper.");
+    if (pair.some(f=>f?.size>64*1024*1024)) throw Error("Each file must be at most 64 MiB.");
+    const comparison=pair[0]?await Promise.all(pair.map(f=>f.arrayBuffer())):[];
+    if (current !== generation) return;
+    worker.postMessage({pdf,certificate,trust,histories,comparison,strict:document.querySelector("#require-scoped").checked,exhaustive:document.querySelector("#require-exhaustive").checked},
+      [pdf,certificate,...histories,...comparison]);
   } catch (err) {fail(err.message);}
 });

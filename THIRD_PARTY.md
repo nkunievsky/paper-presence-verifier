@@ -3721,3 +3721,7 @@ The camera verification bytecode was generated from Aztec Barretenberg 6.0.0 und
 The camera output-map verifier uses RISC Zero zkVM 3.1.0 under Apache-2.0 and the dependencies pinned in camera_maps/verifier/Cargo.lock in the extension source. [RISC Zero license](https://github.com/risc0/risc0/blob/v3.1.0/LICENSE)
 
 The continuity verifier includes Noir 1.0.0, Barretenberg 6.0.0, Pyodide 0.27.7, MessagePack for JavaScript, and a Go build of sigstore-go. The corresponding upstream notices are distributed in [continuity/licenses](continuity/licenses). The build directories pin the dependency versions.
+
+The private recording-time reader uses RISC Zero 3.1.0 and the dependencies pinned in `private_time/verifier/Cargo.lock`. The guest includes the Apache-2.0 modular multiplication program from `risc0-bigint2` 1.4.6. Source, hashes and build instructions are in `private_time/README.md`.
+
+The offline delay-puzzle reader includes the class group arithmetic and Chia verification code from kyn-vdf 0.1.1. Its Rust dependencies are pinned in `private_time/puzzle_reader/Cargo.lock`. [Source](https://docs.rs/kyn-vdf/0.1.1/kyn_vdf/) · [Distributed notices](circuits/time-puzzle-licenses.txt)
