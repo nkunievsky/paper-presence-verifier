@@ -1,0 +1,14 @@
+YuNet face detector, 2023mar export (OpenCV 4.x compatible).
+Source: https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet
+Model: https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
+SHA-256: 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
+Size: 232589 bytes. Retrieved 2026-11-24. Bundled for offline use.
+The SHA-256 is also published in the upstream Git LFS pointer.
+License: MIT; see LICENSE-YuNet.txt. No face recognition model is included.
+
+Anti-spoof-mn3, Open Model Zoo public 2022.1, offline ONNX model.
+Upstream model and preprocessing: https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/public/anti-spoof-mn3
+Weights: https://storage.openvinotoolkit.org/repositories/open_model_zoo/public/2022.1/anti-spoof-mn3/anti-spoof-mn3.onnx
+Upstream SHA-384: 6de4534964b723397b3e8c995cadcf43bc007cc2f9930b95ae25f76adccece5d1d4d058d0b15117b9e4a9f758424f92a
+SHA-256: c4c99af04603b62d7e44f6f4daeb33e0daeccc696008c0b1d62f6f5cebbb3262
+License: MIT, see LICENSE-anti-spoof-mn3.txt.

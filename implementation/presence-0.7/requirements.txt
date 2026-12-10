@@ -1,0 +1,8 @@
+opencv-python-headless==4.11.0.86
+cryptography==50.0.2
+Pillow==12.0.0
+
+ezkl==23.0.5
+pypdf==6.7.2
+asn1crypto==1.5.1
+chiavdf==1.2.4

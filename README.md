@@ -1,5 +1,8 @@
 # Paper Presence verifier
 
+The [0.7.30 technical paper](reports/paper-presence-0.7.30.pdf) traces each reported quantity to its evidence and trust assumptions. The [LaTeX source](reports/paper-presence-0.7.30.tex) and [installable VS Code release](https://github.com/nkunievsky/paper-presence-verifier/releases/tag/v0.7.30) accompany it.
+
+
 [Open the public verifier](https://nkunievsky.github.io/paper-presence-verifier/).
 
 Choose the paper PDF and its Paper Presence certificate independently. Each input accepts a local file or a direct HTTPS link, up to 64 MiB. Verification runs in a web worker. Local files stay on the device. For a link, the browser downloads the file directly from its host, which must permit cross-origin access. GitHub file links and the extension’s certificate Gist links are supported.

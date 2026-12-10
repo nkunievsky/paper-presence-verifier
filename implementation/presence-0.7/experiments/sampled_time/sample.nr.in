@@ -1,0 +1,80 @@
+// Replaced constants are derived from the approved Open TSA profile and public work-ID length.
+// The signature on signed_digest is checked separately under the independently pinned key.
+@CONSTANTS@
+
+fn utc_digit(c: u8) -> u32 {
+    assert(c >= 48); assert(c <= 57); (c - 48) as u32
+}
+fn decimal_pair(d: [u8; 14], i: u32) -> u32 {
+    utc_digit(d[i])*10 + utc_digit(d[i+1])
+}
+fn unix_time(d: [u8; 14]) -> u64 {
+    let year = decimal_pair(d,0)*100 + decimal_pair(d,2);
+    let month = decimal_pair(d,4); let day = decimal_pair(d,6);
+    let hour = decimal_pair(d,8); let minute = decimal_pair(d,10); let second = decimal_pair(d,12);
+    assert(year >= 2026); assert(year <= 2041); assert(month>=1); assert(month<=12);
+    let leap = (year%4==0) as u32;
+    let months: [u32;12] = [31,28+leap,31,30,31,30,31,31,30,31,30,31];
+    assert(day>=1); assert(day<=months[month-1]);
+    assert(hour<24); assert(minute<60); assert(second<60);
+    let mut days = (year-1970)*365 + (year-1969)/4 + day-1;
+    for i in 0..12 { if i+1<month { days += months[i]; } }
+    (days as u64)*86400 + (hour*3600+minute*60+second) as u64
+}
+fn hex_char(value:u8) -> u8 { if value<10 {48+value} else {87+value} }
+fn hex32(v:[u8;32]) -> [u8;64] {
+    let mut out=[0;64];
+    for i in 0..32 {out[2*i]=hex_char(v[i]>>4);out[2*i+1]=hex_char(v[i]&15);}
+    out
+}
+fn main(credential: pub [u8;32], issuer: pub [u8;32], work: pub [u8;WORK_LEN],
+        markers: pub [[u8;32];AUDITS], signed_digest: pub [u8;32], @TREE_PUBLIC@
+        key:[u8;32], minute:u32, offsets:[u8;AUDITS], recording:[u8;32], @CHECKPOINT_INPUTS@, serial:[u8;3], date:[u8;14], nonce:[u8;17], signing_time:[u8;12]) {
+    let mut id=[0;33]; id[0]=1;
+    for i in 0..32 {id[i+1]=key[i];}
+    assert(digest(id)==credential);
+    @OCCUPANCY_CHECK@
+    let mut last_epoch=0u64;
+    for k in 0..AUDITS {
+        let offset=offsets[k];assert(offset<60);
+        for j in 0..k {assert(offsets[j]!=offset);}
+        let epoch=(minute as u64)*60+(offset as u64);
+        let mut message=[0;41];message[0]=2;
+        for i in 0..32 {message[i+1]=key[i];}
+        for i in 0..8 {message[33+i]=(epoch>>(((7-i)*8) as u64)) as u8;}
+        assert(digest(message)==markers[k]);@MEMBER_CHECK@
+        if epoch>last_epoch {last_epoch=epoch;}
+    }
+    @CHECKPOINT_ROOT@
+    let mut entry=ENTRY_TEMPLATE;
+    let fields=[hex32(credential),hex32(issuer),hex32(list_hash),hex32(recording)];
+    for k in 0..4 {for j in 0..64 {entry[FIELD_START[k]+j]=fields[k][j];}}
+    assert(minute>=10000000);assert(minute<100000000);
+    let mut quotient=minute;
+    for i in 0..8 {entry[MINUTE_START+7-i]=48+(quotient%10) as u8;quotient=quotient/10;}
+    for i in 0..WORK_LEN {
+        let w=work[i];assert(((w>=48) & (w<=57)) | ((w>=65) & (w<=90)) | ((w>=97) & (w<=122)) | (w==45) | (w==95));
+        entry[WORK_START+i]=w;
+    }
+    let checkpoint=digest(entry);
+    let mut info=INFO_TEMPLATE;
+    for i in 0..32 {info[37+i]=checkpoint[i];}
+    assert(serial[0]<128);assert((serial[0]!=0) | (serial[1]>=128));
+    for i in 0..3 {info[71+i]=serial[i];}
+    for i in 0..14 {info[76+i]=date[i];}
+    assert(nonce[0]<128);assert((nonce[0]!=0) | (nonce[1]>=128));
+    for i in 0..17 {info[101+i]=nonce[i];}
+    let issued=unix_time(date);assert(issued>=FIRST);assert(issued<=LAST);
+    assert(last_epoch<issued);assert(issued<=(minute as u64)*60+75);
+    let mut attrs=ATTR_TEMPLATE;let content_hash=digest(info);
+    for i in 0..12 {let _digit=utc_digit(signing_time[i]);attrs[48+i]=signing_time[i];}
+    for i in 0..32 {attrs[78+i]=content_hash[i];}
+    assert(digest(attrs)==signed_digest);
+
+    for k in 0..AUDITS {
+    let mut leaf_msg=[0;65];
+    for i in 0..32 {leaf_msg[1+i]=markers[k][i];leaf_msg[33+i]=checkpoint[i];}
+    let leaf=digest(leaf_msg);
+    @TREE_CHECK@
+    }
+}

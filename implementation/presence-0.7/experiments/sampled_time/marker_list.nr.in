@@ -1,0 +1,9 @@
+    let mut list=[0;1+67*CAP]; list[0]=91;
+    for i in 0..CAP {
+        let start=1+67*i;
+        list[start]=34;
+        let hex=hex32(tags[i]);
+        for j in 0..64 {list[start+1+j]=hex[j];}
+        list[start+65]=34;list[start+66]=if i+1==count as u32 {93} else {44};
+    }
+    let list_hash=@LIST_HASH@;

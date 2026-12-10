@@ -1,0 +1,41 @@
+{
+  "name": "paper-presence",
+  "displayName": "Paper Presence — Allocation Prototype",
+  "description": "Record basic face presence and allocate recorded time once to an exact paper PDF.",
+  "version": "0.7.30",
+  "publisher": "proof-of-work-research",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {"vscode": "^1.85.0"},
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onView:paperPresence.session"],
+  "extensionKind": ["ui"],
+  "capabilities": {"untrustedWorkspaces": {"supported": false}, "virtualWorkspaces": false},
+  "contributes": {
+    "viewsContainers": {"activitybar": [{"id":"paperPresence","title":"Paper Presence","icon":"paper-presence.svg"}]},
+    "views": {"paperPresence": [{"id":"paperPresence.session","name":"Session","type":"webview"}]},
+    "commands": [
+      {"command":"paperPresence.openTrustedNotaries","title":"Proof of Work: Edit Trusted Notary List"},
+      {"command":"paperPresence.copyLatexPreamble","title":"Proof of Work: Copy LaTeX Preamble Definition"},
+      {"command":"paperPresence.copyLatexStatement","title":"Proof of Work: Copy LaTeX Time Statement"},
+      {"command":"paperPresence.chainCurrent","title":"Proof of Work: Chain Current Version"},
+      {"command": "paperPresence.register", "title": "Proof of Work: Register Paper"},
+      {"command": "paperPresence.start", "title": "Proof of Work: Start Session"},
+      {"command": "paperPresence.stop", "title": "Proof of Work: Stop Session"},
+      {"command": "paperPresence.finalize", "title": "Proof of Work: Build Final PDF and Allocate Time"},
+      {"command": "paperPresence.exportSampledAudit", "title": "Proof of Work: Export Certificate with Sampled Time Audit"},
+      {"command": "paperPresence.export", "title": "Proof of Work: Export Finalized PDF and Certificate"},
+      {"command": "paperPresence.status", "title": "Proof of Work: Show Status"},
+      {"command": "paperPresence.publish", "title": "Proof of Work: Publish PDF and Certificate"},
+      {"command": "paperPresence.verifyContinuity", "title": "Proof of Work: Verify Continuity Attachment"},
+      {"command": "paperPresence.continuity", "title": "Proof of Work: Compare Two Finalized Versions (Detached Proof)"},
+      {"command": "paperPresence.verify", "title": "Proof of Work: Verify PDF and Certificate"}
+    ],
+    "configuration": {"title": "Paper Presence", "properties": {
+      "paperPresence.timestampCameraAudit": {"type":"boolean","default":false,"scope":"machine","description":"Experimental: encrypt one randomly scheduled three-frame window per full UTC minute and timestamp its digest with FreeTSA. At publication, prove that each sampled YuNet output map yields at least one qualifying face. Liveness is screened locally. Enabling this before the first recording selects public recording minutes for this edition. The default private proof keeps recording minutes hidden."},
+      "paperPresence.pythonPath": {"type": "string", "default": "", "scope": "machine", "description": "Absolute path to Python with presence/requirements.txt installed. Empty uses the development venv when available, then python3."},
+      "paperPresence.continuityToolsPath": {"type":"string","default":"","scope":"machine","description":"Proof tool directory for bin/nargo, bin/bb, bin/paper-presence-tls and the platform-specific bin/r0vm and bin/private-time-prover. The development copy also checks its .continuity-tools directory."}
+    }}
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "freetsa-rfc3161-2026",
+  "endpoint": "https://freetsa.org/tsr",
+  "root_file": "freetsa-root.pem",
+  "root_sha256": "2151b61137ffa86bf664691ba67e7da0b19f98c758e3d228d5d8ebf27e044438",
+  "accepted_policy_oids": ["1.2.3.4.1"],
+  "request_policy_oid": "1.2.3.4.1",
+  "missing_accuracy_microseconds": null,
+  "source": "https://freetsa.org/index_en.php",
+  "trust_note": "Research example: explicitly trusts FreeTSA root and clock; reader must select policy independently of attachment. No numeric accuracy assumed when absent. Revocation checking is not implemented."
+}

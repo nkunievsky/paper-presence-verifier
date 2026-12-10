@@ -1,0 +1,173 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,amsmath,amssymb,booktabs,tabularx,enumitem}
+\usepackage[margin=.85in]{geometry}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{xcolor,fancyhdr,hyperref}
+\definecolor{ink}{HTML}{174F52}
+\hypersetup{colorlinks=true,linkcolor=ink,urlcolor=ink,pdftitle={Main activity model: the 30-second, 5-percent SWELL HMM}}
+\pagestyle{fancy}\fancyhf{}\lhead{\small Paper Presence}\rhead{\small Activity method, releases 0.7.23--0.7.24}\cfoot{\thepage}\setlength{\headheight}{14pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}\setlist{nosep,leftmargin=1.5em}
+\newcommand{\sect}[1]{\section*{\color{ink}#1}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\PP}{\mathbb P}
+\begin{document}
+{\small\bfseries\color{ink} PAPER PRESENCE\quad /\quad MODEL SPECIFICATION}\par
+{\LARGE\bfseries The 30-second SWELL activity model}\par
+{\large A 5\% inactive rate, an active session start, and a private proof of estimated time}\par
+\textbf{Status.} Paper Presence adopted this model in 0.7.23. Release 0.7.24 retires the separate background face-and-saved-edit trials. Recorded presence, SWELL inference and the optional timestamped camera audit continue under their existing policies. The sidebar reports the latest filtered estimate. The signed certificate reports smoothed active time and includes a private proof that the reader can verify. The Chrome lab and VS Code use the same statistical calibration with different event sources (Section 4).
+\sect{1. What the session estimate measures}
+During a valid recording session the extension counts editor notifications that serve as proxies for keyboard edits, clicks, scrolling and drags in consecutive 30-second windows. An HMM assigns each window a probability of an active interaction state. A window with probability 0.7 contributes 21 estimated active seconds. The camera, focus and allocation checks determine which windows are eligible to contribute at all. Estimated active time and recorded presence are distinct quantities.
+\begin{center}\begin{tabularx}{.96\linewidth}{lX}\toprule
+Decision & Main policy\\\midrule
+Clock & One latent state per complete 30-second window. Observe every eligible window.\\
+Initial state & $\PP(S_1=A)=1$ for the first scheduled window at a genuine session start. Apply its observation before the first transition.\\
+Persistence & In either state, stay with probability 0.99 or switch with probability 0.01 at each window boundary.\\
+Inactive rate & For each action the inactive mean rate is 5\% of its active mean rate. Both states can emit zero, one or many actions.\\
+Final estimate & Use the forward and backward passes over each complete observed run. Sum the smoothed probabilities and multiply by 30 seconds.\\\bottomrule
+\end{tabularx}\end{center}
+\textbf{Consequence of the start rule.} The first scheduled window of a new session, if fully observed and eligible, contributes exactly 30 seconds even when silent. Later evidence cannot change a state given prior probability one. Pressing Start alone produces no allocation. A session ending after 29 seconds has no complete modeled window. With a constant 1\% exit probability the prior mean state duration is 100 windows, or 50 minutes. Observations can move the posterior much faster.
+\par\textbf{Examples.} In a five-minute session, ten empty windows yield 46.789 estimated seconds. One click every 30 seconds yields 74.900. The latter trial gives 1.322 seconds under a hypothetical 50\% initial active probability. The parameters controlling this difference are visible parts of the certification policy.
+
+\newpage\sect{2. Estimating the joint observation model}
+Let $Y_t=(K_t,C_t,W_t,D_t)$ count keyboard, click, wheel and drag events in one window. The active reference comprises 7,663 complete half-open 30-second windows from 76 SWELL office-work recordings of 25 participants. Bin from the earliest timestamp of each file, keep all complete bins including silence, discard the partial tail and pool by window. Count keyboard records, mouse clicks/double-click records, wheel turns and drag records. A logged double-click counts once. The reference includes naturally occurring breaks and multiple office applications. There are no independently labeled active/inactive states for these windows. \href{https://doi.org/10.17026/dans-x55-69zp}{SWELL dataset}.
+\par Independently in each window, draw a shared silence flag with probability $\pi$, the same in both states. If set, all four counts are zero. Otherwise draw $Z_t\sim N_4(\mu,\Sigma)$, independently across windows given the states. Define $k_A=1$ and $k_I=0.05$. Conditional on $Z_t$ and $S_t=s$, sample the four counts independently as
+\[
+ Y_{tj}\sim\operatorname{Poisson}(k_s e^{Z_{tj}}).
+\]
+The log rates are correlated across channels. The inactive log means shift by $\log(0.05)$ and use the same covariance. Five percent is an assumption about \emph{rates}. It is neither a 5\% prior probability for the inactive state nor a 5\% probability that a particular click is genuine.
+\begin{center}\small\begin{tabular}{lrrrrrrr}\toprule
+& Active mean & Log mean & Log SD &\multicolumn{4}{c}{Log-rate correlations}\\
+& per 30 s & $\mu_j$ & $\sigma_j$ & Keys & Clicks & Wheel & Drags\\\midrule
+Keys &36.290&1.169&2.281&1&.155&$-.008$&.144\\
+Clicks &3.393&.461&1.371&.155&1&.565&.988\\
+Wheel &1.575&$-1.173$&1.901&$-.008$&.565&1&.437\\
+Drags &.825&$-1.028$&1.426&.144&.988&.437&1\\\bottomrule
+\end{tabular}\end{center}
+\textbf{How the fit is calculated.} For each channel use the seven count groups $0,1,2,3$--$5,6$--$14,15$--$39,40+$. Fix its mean $m_j$ at the observed mean. Fit its log SD $\sigma_j$ by maximizing the grouped marginal likelihood, initially using $\mu_j^0=\log m_j-\sigma_j^2/2$. Fit each of the six log-rate correlations by its grouped bivariate likelihood. Project the six estimates to a valid correlation matrix and form $\Sigma_{ij}=\sigma_i\sigma_j R_{ij}$. Integrate the four-dimensional conditional Poisson group probabilities over the correlated normal draws using two scrambled Sobol integrations and average their tables. No transition, initial-state or inactive-scale parameter is estimated by this procedure.
+\par Keep the fitted covariance fixed. Shift all log means on the count branch to $\mu_j=\mu_j^0-\log(1-\pi)$ so unconditional active means remain $m_j$. Solve $\pi+(1-\pi)E[\exp(-\sum_j e^{Z^0_j}/(1-\pi))]=1639/7663$ using the integration nodes for the emission tables. The fitted $\pi=0.16447$ gives an active silence probability of 21.39\% and an inactive probability of 62.70\%. The same draw and scaling apply to both states. Matching the reference share in sample leaves the duration distribution of quiet spells unvalidated.
+\par\textbf{Reproducibility.} In \code{experiments/editor-activity-10s/chrome-lab}, \code{fit_swell.py} builds the joint histogram. \code{fit_joint_rates.py} implements the estimator and integration. The 30-second entry in \code{joint-rate-parameters.js} supplies the numerical tables, with actions ordered as in $Y_t$.
+
+\newpage\sect{3. Inference and the effect of the initial condition}
+Let $c_t$ denote the four grouped counts. Predict $a_t=\PP(S_t=A\mid c_{1:t-1})$, filter to obtain $f_t=\PP(S_t=A\mid c_{1:t})$, and compute the final probability $s_t=\PP(S_t=A\mid c_{1:T})$. With $a_1=1$ the full forward pass is
+\[
+ f_t=\frac{a_t b_A(c_t)}{a_t b_A(c_t)+(1-a_t)b_I(c_t)},\qquad
+ a_{t+1}=0.01+0.98f_t.
+\]
+For example, one click with no other action has active likelihood 0.023499 and inactive likelihood 0.048550. Its likelihood ratio is 0.484. It lowers the active odds whenever both states have positive prior probability. Complete silence multiplies the active odds by 0.341. A window with two clicks and no other input multiplies them by 1.372.
+\par The smoother starts at $s_T=f_T$ and, working backward, applies
+\[
+ s_t=f_t\left(\frac{0.99s_{t+1}}{a_{t+1}}
+             +\frac{0.01(1-s_{t+1})}{1-a_{t+1}}\right).
+\]
+The denominators here are strictly positive because a transition has already occurred. This formula also gives $s_1=1$ at a hard session start. The final active time is $30\sum_t s_t$. Conditional expectation permits a fractional contribution from every eligible window. The live filtered probability can be displayed as soon as a window closes.
+\begin{center}\small\begin{tabularx}{\linewidth}{Xrr}\toprule
+Complete eligible trace & Sensitivity, 50\% start & Main, 100\% start\\\midrule
+30 s entirely quiet & 7.631 s & 30.000 s\\
+60 s entirely quiet & 6.400 s & 59.137 s\\
+90 s entirely quiet & 3.739 s & 84.532 s\\
+300 s entirely quiet & 0.496 s & 46.789 s\\
+One click per 30 s for 300 s, nothing else & 1.322 s & 74.900 s\\
+Type twice per second for 60 s, pause for 180 s, type twice per second for 60 s & 72.507 s & 189.943 s\\\bottomrule
+\end{tabularx}\end{center}
+All rows use the 30-second tables and the 5\% inactive scale. The sensitivity column changes only the prior. The main column uses the deterministic calculation in Section 5. For the three five-minute examples direct enumeration of all $2^9$ state paths consistent with an active first window independently reproduced the displayed totals to the nearest millisecond.
+\par A longer quiet recording can finish with a smaller estimate than its prefix. After 60 seconds of silence the second window has filtered probability 0.971. If silence lasts five minutes, the final smoother revises that same second window to 0.344. The first window still contributes its full 30 seconds. Label estimates provisional until the run closes.
+\par\textbf{Session fragmentation matters.} Ten distinct, fully eligible 30-second silent sessions would yield 300 estimated seconds in total. One uninterrupted silent session of the same duration yields 46.789. The certificate field \code{session_starts} counts eligible runs that actually received the 100\% prior. A deliberate stop followed by a new start can therefore change the estimate. A proof of correct arithmetic cannot remove this incentive.
+
+\newpage\sect{3.1. How quickly does silence lower the live estimate?}
+Suppose a completed window has filtered active probability $f_0=1$. Measure elapsed silence from the end of that window. Each subsequent 30-second window has zero counts in all four channels, and coverage is complete. The live estimate falls below 50\% after \textbf{two minutes} and below 1\% after \textbf{four and a half minutes}. A clock measured from a fresh session start reads 30 seconds later at each threshold because the first complete window has probability one by construction.
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=.92\linewidth,height=5.4cm,xmin=0,xmax=6,ymin=0,ymax=100,xtick={0,1,...,6},ytick={0,25,50,75,100},xlabel={Minutes of silence after an active window},ylabel={Live active probability (\%)},grid=major,grid style={gray!18},axis lines=left,clip=false]
+\addplot[const plot,thick,color=ink,mark=*,mark size=1.5pt] coordinates {(0,100)(.5,97.124)(1,89.5748)(1.5,72.9731)(2,47.3662)(2.5,23.5255)(3,9.751)(3.5,3.87)(4,1.6881)(4.5,.9216)(5,.6574)(5.5,.567)(6,.5362)};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+Each point is the filter update at the end of a completed window. Under prolonged silence the update approaches a positive limit. With $r=b_A(\mathbf0)/b_I(\mathbf0)=0.341115$, the fixed point solves
+\[
+ f_* = \frac{r(0.01+0.98f_*)}{1-(0.01+0.98f_*)+r(0.01+0.98f_*)}.
+\]
+Numerically $f_*=0.00520183$, or \textbf{0.520\%}. Each transition allows a 1\% chance of resuming activity, and even an active worker can produce a silent window. The dashboard rounds the live probability to the nearest whole percentage, so the display settles at 1\%.
+\par\textbf{Why a quiet second minute can receive almost full time.} In a constructed replay, each 30-second window of minute one contained 35 keys, three clicks, one wheel event and one drag. Both windows of minute two were silent. Their filtered probabilities were 97.1\% and 89.5\%. The table shows how later evidence changes the estimate for exactly those two windows.
+\begin{center}\small\begin{tabularx}{\linewidth}{Xrrr}\toprule
+What followed minute two & \multicolumn{2}{c}{Smoothed active probability} & Estimated seconds\\
+& First half & Second half & in minute two\\\midrule
+Session ended & 92.14\% & 89.52\% & 54.50 of 60\\
+Minute three repeated minute one's inputs & 99.88\% & 99.88\% & 59.93 of 60\\\bottomrule
+\end{tabularx}\end{center}
+The filter gives the same two probabilities in both replays because the observations through minute two are identical. Minute history uses all the observations available when the total is calculated.
+
+\newpage\sect{3.2. What repeated clicks contribute}
+Consider a five-minute session with ten complete windows, active at the start. Only the click channel records events, and each burst falls inside one window. In VS Code the counts in this example are mouse-origin selection notifications (Section 4). The modeled observation is a four-channel count group. The likelihood ratio below compares the probability of that group under the active state to its probability under the inactive state. Values above one favor activity.
+\begin{center}\small\begin{tabularx}{\linewidth}{Xrrrr}\toprule
+Input pattern & Total clicks & Click group & Likelihood & Estimated seconds\\
+& in 5 min & per window & ratio & out of 300\\\midrule
+Silence throughout & 0 & 0 & 0.341 & 46.789\\
+One click every 30 seconds & 10 & 1 & 0.484 & 74.900\\
+Two clicks every 30 seconds & 20 & 2 & 1.372 & 297.556\\
+Five clicks every 30 seconds & 50 & 3--5 & 3.610 & 299.828\\
+Five clicks every three seconds & 500 & 40+ & 232.101 & 299.999\\\bottomrule
+\end{tabularx}\end{center}
+\textbf{Why the jump is so large.} One click with all other channels silent is more common under the inactive model. At two clicks the relative likelihood crosses one. A session beginning active then gets evidence favoring activity in each of ten successive windows. For five clicks every 30 seconds, the final live probability is about 99.61\%. Smoothing the preceding windows produces 299.828 estimated seconds in total.
+\par\textbf{What the timing can establish.} Five clicks in the first second followed by 29 quiet seconds and five clicks spread across the same window produce identical inputs to inference. Three, four and five clicks also share one count group. Moving a burst across a window boundary can change the score because it changes the two adjacent counts. These equivalences follow from the model definition and also apply to the released proof.
+\par For the five-clicks-every-three-seconds trial, the fitted probability of the observed $40+$ click group with zero other actions is approximately $1.56\times10^{-9}$ under activity and $6.71\times10^{-12}$ under inactivity. Both probabilities are tiny; their ratio still strongly favors activity. Thus a near-100\% score can coexist with a pattern that is extremely rare under the active reference model. The certificate statement in Section 6 verifies the model's computed total conditional on the observations. Regularity of clicks, their human origin and purposeful engagement require evidence beyond these windowed counts.
+\par\textbf{Reproducing the examples.} Use the 30-second emission tables in \code{joint-rate-parameters.js} and the 5\% setting of \code{Swell.infer} in \code{swell.js}. For each table row pass ten copies of $(0,c,0,0)$ with $c=0,1,2,5,50$ respectively. Multiply the sum of the ten smoothed probabilities by 30. For the decay figure pass one active-start window followed by twelve all-zero windows and read the filtered probabilities.
+
+\newpage\sect{4. Recording and coverage in VS Code}
+\textbf{When the clock starts.} On a focused project-editor heartbeat, the registry checks that the latest camera verdict is present and at most 2.5 seconds old. It sets the first window boundary to $o=\lfloor t_{\rm wall}\rfloor+2$ whole seconds to give the editor time to attach listeners. Bin $i$ covers $[o+30i,o+30(i+1))$. The registry arms this schedule once per session. Camera warm-up and a partial tail can contribute recorded presence under the separate ledger policy while contributing zero modeled seconds.
+
+\textbf{Which inputs count.} Each qualifying notification from the active file editor in the project increments one counter. The collector caps each counter at 40. The following mapping defines policy \code{swell-joint-pln-30s-5pct-editor-proxy-v1}.
+\begin{center}\small\begin{tabularx}{\linewidth}{lX}\toprule
+Channel & VS Code event counted once\\\midrule
+Keys & A document-change notification with at least one content change in the active document. A paste or a transaction with multiple edits counts once. Keyboard selection changes alone contribute zero.\\
+Clicks & A mouse-origin selection notification in which all resulting selections are empty.\\
+Wheel & A visible-range change in the active editor. Scrolling, navigation or a programmatic change can trigger it.\\
+Drags & A mouse-origin selection notification with at least one nonempty selection. A gesture may produce several notifications.\\\bottomrule
+\end{tabularx}\end{center}
+SWELL records office input events, the Chrome lab observes browser events, and the extension observes editor notifications. The same physical gesture can therefore yield different count groups. The model requires neither system-wide monitoring nor storage of typed characters or pointer coordinates.
+
+\textbf{Silence, gaps and restarts.} A covered window with four zero counts supplies evidence of silence. To admit a window the collector must have observed the focused project editor throughout, and all 30 consecutive whole seconds must appear in order in the same session's credited ledger. Loss of focus, a missed collector interval or missing camera credit can exclude the window. Smoothing stops at gaps. A run begins at 100\% only if bin zero qualifies and the registry marks the session as a fresh start. A later first eligible bin starts at 50\%. A deliberate stop permits a fresh start. After an automatic stop or an unclosed session, the next recording uses 50\% even if its bin zero qualifies. Proof-chunk boundaries preserve the inference state.
+
+\textbf{Edition compatibility.} New editions in 0.7.23 use SWELL. An edition with existing legacy credits keeps its earlier activity model. The registry stores capped counts locally by session and bin index. Certificates disclose modeled coverage, run boundaries, hard-start count and the estimated total. A certificate with zero complete bins reports zero modeled seconds, a null estimate and no SWELL proofs.
+
+\newpage\sect{5. Exact arithmetic in the released proof}
+The extension and verifier use a fixed table of 2,401 likelihood weights derived from the fitted 30-second emissions. The native scorer and the Noir circuit implement the following integer calculation.
+\begin{enumerate}[label=\arabic*.,itemsep=4pt]
+\item Use $Q=10^9$. For nonnegative integers define $R(n,d)=\lfloor(2n+d)/(2d)\rfloor$ for $d>0$ (nearest, ties upward). Enumerate the four group indices $0,\ldots,6$ in base 7, keys first and drags last. Treat the exported decimal table probabilities as exact rationals. For each cell pin $u=\operatorname{clip}_{[1,Q-1]}\!\left(\operatorname{round}(Qb_A/(b_A+b_I))\right)$. No cell required clipping for this fit. Store $u$ as a big-endian unsigned 32-bit word. The SHA-256 digest of the 2,401 concatenated words is\\
+{\small\ttfamily 50db89af7f9448fa411d1f9e1358670a\allowbreak f2f0fb8408925bf84952afcd61423b90}. The reader selects the versioned policy and pins the circuit verification key separately (Section 6).
+\item For a run starting with prior $P=Q$ (new session) or $P=Q/2$ (post-gap), set $F=R(QPu,Pu+(Q-P)(Q-u))$. Save $F$. The next prior is $P'=R(Q+98F,100)$. Read the next group's $u$ and repeat.
+\item Set the final smoothed integer $V_T=F_T$. At each preceding step let $P'$ be the prior of the next bin, $F$ the current filtered value and $V'$ the next smoothed value. Compute
+\[
+ V=\min\!\left(Q, R\!\left(F[99V'(Q-P')+(Q-V')P'],\,100P'(Q-P')\right)\right).
+\]
+For a hard-start bin pin $V_1=Q$ explicitly to enforce exact endpoint certainty under quantization; its filtered value is also $Q$. Sum $V$ over eligible bins of all runs. Return $U=R(30000\sum V,Q)$ milliseconds, rounding once per allocation.
+\end{enumerate}
+\textbf{Proof chunks.} The circuit processes 16 windows per proof, up to eight minutes of modeled coverage. The verifier derives the mode of each slot from the disclosed runs: continuation, 100\% start, 50\% start or padding. The circuit enforces capped counts, zero counts in padding, and the bounded integer recursions above. Padding adds no time. Boundary commitments carry the preceding filter, following smoother and cumulative sum across chunks. The final chunk rounds the total to milliseconds once per contribution. For a team edition the reader sums the contributors' certified milliseconds.
+
+\textbf{Release checks.} The regression tests reproduce the numerical examples for silence, one click and five clicks per window. They also exercise recording, stopping, PDF creation, legacy credits and rejection of altered totals, commitments and allocation identifiers. A separate two-chunk fixture crosses a proof boundary and a gap. These tests check the implementation. They do not estimate statistical accuracy on real VS Code sessions.
+
+\newpage\sect{6. What the certificate proves}
+Write $H$ for SHA-256, $R$ for the signed list of runs, and $U$ for the claimed milliseconds. Each run specifies its offset in the ordered list of credited seconds, its length in 30-second windows, and whether its first window uses the hard prior. A credit identifier (a \emph{nullifier}) lets the reader check that a credited second appears only once within the allocation. For chunk start index $i=0,16,32,\ldots$, the reader computes
+\[
+\begin{aligned}
+D_i=H(\operatorname{enc}([&M,\mathrm{registry},\mathrm{work},\mathrm{allocation},\mathrm{pdfHash},\\
+                         &H(\operatorname{enc}(\mathrm{nullifiers})),R,U,i])) .
+\end{aligned}
+\]
+Here $M$ is the versioned policy above and $\operatorname{enc}$ is the protocol's canonical JSON serialization, with digests in the encoded list represented in hexadecimal. A contributor who signs before the final PDF exists uses the signed paper-manifest hash in the artifact field and the fixed contribution identifier in the allocation field. The issuer's final certificate binds the contributions to the PDF.
+
+\textbf{Private witness and public commitments.} Let $X_i$ contain the 16 ordered four-byte count tuples for chunk $i$, padded with zero rows. At proof generation the prover draws a private 32-byte salt $r_i$ and publishes $C_i=H(D_i\Vert r_i\Vert X_i)$. At each edge it commits, under a separate salt, to the preceding filtered value, following smoothed value and running sum. Neighboring chunks share the same edge commitment. Counts, salt openings and intermediate probabilities stay private. The published runs reveal which portions of the signed credit list contributed to the estimate.
+
+\textbf{Verified claim.} Conditional on the signed schedule, the proofs establish that there exist capped counts and boundary openings satisfying
+\[
+ \forall i:\ C_i=H(D_i\Vert r_i\Vert X_i),\qquad
+ U=\operatorname{Score}_{M}(R,X_0,X_{16},\ldots).
+\]
+The reader checks the registry signature, the PDF binding, unique credit identifiers, ordered nonoverlapping coverage within the credited total, the number of hard starts, expected proof count and matching chunk edges. It verifies each UltraHonk proof with the locally pinned verification key. Its SHA-256 fingerprint is\\
+{\small\ttfamily f2d9cac4f712c14344d28cd944278100\allowbreak 962ee82daabbc36a0fad3f5579d16354}. The result obeys $0\le U\le1000T_{\rm modeled}\le1000T_{\rm recorded}$ when coverage is positive.
+
+\textbf{What still depends on the recorder.} The local collector reports editor events and focus. The registry identifies camera-qualified seconds, gaps and starts. The activity proof takes those signed assignments as given. An owner-controlled recorder can misreport its inputs. The observation commitment is generated when proving the contribution or allocation. It supplies no independent capture-time timestamp. Human input, attention and useful research remain outside this proof.
+
+\textbf{Public verification.} The deployed reader verified a synthetic signed PDF with one SWELL proof and returned 59.387 estimated seconds over 60 modeled seconds. The test supplied the fixture registry's public key and cleared the separate camera-audit requirement because the fixture contained no camera audit. \href{https://nkunievsky.github.io/paper-presence-verifier/}{Public verifier}. The implementation is in \code{extension/swell.js}, \code{backend/swell.py}, \code{backend/swell_proof.py} and \code{backend/swelldata/main.nr} under \code{presence-0.7}.
+\end{document}

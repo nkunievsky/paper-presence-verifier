@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Project presence</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<p class="eyebrow">PROOF OF WORK · RESEARCH PROTOTYPE</p>
+<h1>Presence for your paper</h1>
+<p id="paper">Open this page from the VS Code extension.</p>
+<div class="preview"><video id="video" autoplay muted playsinline></video><span id="indicator">Camera off</span></div>
+<div class="readout"><strong id="duration">0s</strong><span>credited to this paper</span></div>
+<div class="checks"><p>Camera: <strong id="detection">Waiting for camera</strong></p><p>Liveness: <strong id="liveness">Waiting for samples</strong></p><p>Editor: <strong id="focus">Waiting for session</strong></p></div>
+<p id="message" role="status" aria-live="polite">Enable your camera, then return to your project in VS Code. Keep this page open.</p>
+<p id="audit-note" hidden>Camera audit enabled. Three sampled images per full recording minute are encrypted locally. Only their checkpoint digest is submitted to FreeTSA.</p>
+<div class="actions"><button id="start">Enable camera</button><button id="pause" disabled>Pause camera</button></div>
+<p class="note">Camera frames stay on this computer. A sampled 8×8 thumbnail is temporarily used to generate a private proof. Only time supported by passing passive liveness checks while the project is focused receives credit.</p>
+<details><summary>What this prototype verifies</summary><p>The registry screens three consecutive face images for photographs, replays, and frozen frames. It signs how many checks passed. Camera origin, identity, and attention remain unverified. Finalized time is assigned once to an exact PDF by a trusted local registry. Random checks compare saved versions of the paper and prove a small face classifier’s result together with the change check. Proofs disclose a yes/no result.</p></details>
+</main><script src="/app.js"></script></body></html>
+
